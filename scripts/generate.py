@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate profile graphics: year rings (one ring per week) and recent languages."""
+"""Generate profile graphics: activity growth rings (one ring per week) and recent languages."""
 import collections
 import datetime
 import html
@@ -29,6 +29,8 @@ LANG_COLORS = {
     "Rust": "#dea584", "Swift": "#F05138", "Starlark": "#76d275", "Smarty": "#d9ab6d",
 }
 
+RING_WEEKS = 13  # about three months
+
 EVENT_KINDS = {
     "PushEvent", "PullRequestEvent", "PullRequestReviewEvent",
     "PullRequestReviewCommentEvent", "IssueCommentEvent",
@@ -45,7 +47,8 @@ def get(url, api=False):
         return resp.read().decode("utf-8")
 
 
-def weekly_counts():
+def calendar():
+    """Read the public contribution calendar: ({element id: date}, {date: count})."""
     page = get(f"https://github.com/users/{USER}/contributions")
     cells = {}
     for tag in re.findall(r"<td\b[^>]*>", page):
@@ -60,6 +63,11 @@ def weekly_counts():
             counts[cells[target]] = int(m.group(1).replace(",", "")) if m else 0
     if len(cells) < 300 or len(counts) < 300:
         raise RuntimeError(f"contribution calendar parse failed ({len(cells)} cells, {len(counts)} counts)")
+    return cells, counts
+
+
+def weekly_counts():
+    _, counts = calendar()
     days = sorted(counts)
     start = datetime.date.fromisoformat(days[0])
     weeks = {}
@@ -70,23 +78,23 @@ def weekly_counts():
 
 
 def rings_svg(weeks, theme):
-    """One circle per week: line thickness shows how busy the week was."""
+    """One circle per week, oldest in the centre: line thickness shows how busy the week was."""
     ink, accent = THEMES[theme]["ink"], THEMES[theme]["accent"]
     size, cx, cy = 520, 260, 252
-    r_in, r_out = 40.0, 226.0
+    r_in, r_out = 50.0, 214.0
     n = len(weeks)
     cap = max(max(c for _, c in weeks), 10)
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" width="{size}" height="{size}" '
-        f'role="img" aria-label="One ring per week of GitHub activity over the last year; thicker means busier">'
+        f'role="img" aria-label="Activity growth rings: one ring per week over the last three months, oldest in the centre; thicker means busier">'
     ]
     for i, (_, count) in enumerate(weeks):
         frac = i / (n - 1) if n > 1 else 1.0
         radius = r_in + (r_out - r_in) * frac
         latest = i == n - 1
         color = accent if latest else ink
-        opacity = 1.0 if latest else 0.35 + 0.5 * frac
-        stroke = 0.5 + 2.6 * math.sqrt(count / cap)
+        opacity = 1.0 if latest else 0.4 + 0.5 * frac
+        stroke = 1.0 + 8.5 * (count / cap) ** 0.7
         parts.append(
             f'<circle cx="{cx}" cy="{cy}" r="{radius:.1f}" fill="none" stroke="{color}" '
             f'stroke-opacity="{opacity:.2f}" stroke-width="{stroke:.2f}"/>'
@@ -95,7 +103,7 @@ def rings_svg(weeks, theme):
     parts.append(
         f'<text x="{size / 2}" y="{size - 10}" text-anchor="middle" font-family="{FONT}" '
         f'font-size="11" letter-spacing="0.6" fill="{ink}" fill-opacity="0.55">'
-        f'ONE RING PER WEEK, LAST 12 MONTHS</text>'
+        f'ACTIVITY GROWTH RINGS, LAST 3 MONTHS</text>'
     )
     parts.append("</svg>")
     return "\n".join(parts)
@@ -171,7 +179,7 @@ def write(name, content):
 def main():
     failed = False
     try:
-        weeks = weekly_counts()
+        weeks = weekly_counts()[-RING_WEEKS:]
         for theme in THEMES:
             write(f"rings-{theme}.svg", rings_svg(weeks, theme))
     except Exception as exc:
