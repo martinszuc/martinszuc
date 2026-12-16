@@ -29,6 +29,12 @@ jobs:
             assets/snake-light.svg
             assets/snake-dark.svg?palette=github-dark
 
+      - name: Snake labels and speed
+        run: python3 scripts/snake_labels.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_USER: ${{ github.repository_owner }}
+
       - name: Rings and recent languages
         if: ${{ !cancelled() }}
         run: python3 scripts/generate.py
